@@ -1,0 +1,26 @@
+# Secrets & credentials
+.env
+.env.*
+dart_defines.json
+**/google-services.json
+**/*firebase-adminsdk*.json
+*.jks
+*.keystore
+android/key.properties
+
+# Build & generated artifacts
+build/
+.dart_tool/
+.pub-cache/
+.git/
+coverage/
+pubspec.lock
+android/.gradle/
+android/app/build/
+android/local.properties
+supabase/.temp/
+node_modules/
+package-lock.json
+*.log
+*.apk
+*.aab

@@ -1,0 +1,46 @@
+# Project: Salpakan! (`salpakan_cc105_project`) — Atomic & Presentation-Ready Build
+
+## 1. Identity, Tech Stack & Security (NON-NEGOTIABLE)
+- **Official App Name:** `Salpakan!` (Android `android:label`, Web `<title>`, `MaterialApp.title`).
+- **Dart Package Name:** `salpakan_cc105_project` | **Android `applicationId` / `namespace`:** `com.thristanity.Salpakan`.
+- **Frontend:** Flutter (Dart), Android-first (Portrait) + Web support for playtesting.
+- **Material & State:** Use standard `package:flutter/material.dart` ONLY and **plain Flutter state** (`ChangeNotifier`, `ListenableBuilder`, `StreamBuilder`, `StatefulWidget`). **DO NOT add `flutter_riverpod`, `material_ui`, `provider`, `bloc`, `go_router`, `image_picker`, `share_plus`, or `flutter_local_notifications`.**
+- **Allowed Runtime Dependencies:** `supabase_flutter`, `shared_preferences`, `firebase_core`, `firebase_messaging`.
+- **Backend:** Supabase Free Tier (Postgres + RLS + Realtime + Deno Edge Functions) + Firebase FCM only.
+- **Core Limits:** Casual async play, max 5 simultaneous open matches per player, 72-hour turn timer.
+- **Fog-of-War Security:** NEVER put challenge resolution or true opponent ranks in Flutter. All match mutations execute in Supabase Edge Functions (`create-match`, `join-match`, `submit-setup`, `submit-rps`, `choose-first-player`, `submit-move`, `match-action`). `matches_private` has ZERO client RLS policies. `moves` stores coordinates and generic outcome only—never piece ranks.
+
+## 2. Strict 5-Layer Atomic Design Architecture
+Every Flutter UI file MUST live in exactly one of these 5 folders:
+1. `lib/ui/atoms/` — Indivisible UI pieces (~40–120 lines). Pure widgets; NO Supabase or controller imports.
+2. `lib/ui/molecules/` — Combinations of 2–4 atoms doing one visual job (~60–140 lines). Pure widgets.
+3. `lib/ui/organisms/` — Complete interactive UI sections (~100–200 lines). Pure widgets taking data + callbacks.
+4. `lib/ui/templates/` — Pure layout skeletons with named widget slots (~50–100 lines). Zero data fetching.
+5. `lib/ui/pages/` — Thin screen entry points (~80–180 lines). The ONLY UI layer allowed to talk to `controllers/` or `services/`.
+
+- **Dependency Direction:** `pages -> templates -> organisms -> molecules -> atoms`. Lower layers NEVER import higher layers.
+- **1 Class/Widget Per File:** Keep UI files under ~180 lines. Zero circular imports.
+
+## 3. Code-Review Readability & Inline Comments (MANDATORY)
+Code walkthroughs are part of the CC105 live presentation. Prioritize human comprehension over cleverness:
+- **Linear Over Clever:** Use plain `if / else`, explicit `for` loops, and descriptive boolean variables (`final bool isMyTurn = ...`). Avoid generic base classes, mixins, and dense chained functional one-liners.
+- **Required Comments in Every Dart & TypeScript File:**
+  - Top of file: 3-line `///` header naming the layer (e.g., `/// ATOM: PieceTile`), its purpose, and where it is used.
+  - Every class, widget, controller, and method: 1–2 sentence `///` doc comment in plain English.
+  - Every `build()` method and multi-step logic function: numbered `// 1. ...`, `// 2. ...` section comments explaining what each block does and why.
+
+## 4. Anti-Loop & Tool Safety Rules (CRITICAL)
+- **NEVER read the same file path more than once per task.**
+- Before reading files in a directory, enumerate paths once (PowerShell `Get-ChildItem -Recurse -File -Name <dir>`) and batch-read needed files in one call.
+- If a file path is missing, do NOT retry reading it—list the parent directory once.
+- If any tool or command fails twice in a row, STOP immediately and report the exact error to the user.
+
+## 5. Portable Windows USB Environment & Verification
+- **Host Constraints:** Windows (x86_64), no admin/UAC privileges. Keep caches, secrets, and tokens off `C:\`.
+- **Dynamic Drive Letter:** Never hardcode `D:` or `E:`; use relative paths or `$env:USB`.
+- **NO DOCKER:** Never run `supabase start`. Deploy via `npx supabase db push` and `npx supabase functions deploy <fn-name> --use-api`.
+- **Secrets:** Never hardcode API keys or secrets. Use `--dart-define-from-file=dart_defines.json` for Flutter and Supabase Secrets (`FIREBASE_SERVICE_ACCOUNT`) for Edge Functions.
+- **Scope:** Keep edits strictly scoped to the current milestone; do not refactor unrelated files.
+- **Mandatory Verification Before Finishing:**
+  - TypeScript edits: `deno test --node-modules-dir=none supabase/functions/_shared/` and `deno check supabase/functions/<fn>/index.ts`.
+  - Dart edits: `flutter analyze` and `flutter test`.
