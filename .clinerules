@@ -4,8 +4,8 @@
 - **Official App Name:** `Salpakan!` (Android `android:label`, Web `<title>`, `MaterialApp.title`).
 - **Dart Package Name:** `salpakan_cc105_project` | **Android `applicationId` / `namespace`:** `com.thristanity.Salpakan`.
 - **Frontend:** Flutter (Dart), Android-first (Portrait) + Web support for playtesting.
-- **Material & State:** Use standard `package:flutter/material.dart` ONLY and **plain Flutter state** (`ChangeNotifier`, `ListenableBuilder`, `StreamBuilder`, `StatefulWidget`). **DO NOT add `flutter_riverpod`, `material_ui`, `provider`, `bloc`, `go_router`, `image_picker`, `share_plus`, or `flutter_local_notifications`.**
-- **Allowed Runtime Dependencies:** `supabase_flutter`, `shared_preferences`, `firebase_core`, `firebase_messaging`.
+- **Material & State:** Use official `package:material_ui/material_ui.dart` ONLY (do NOT import deprecated `package:flutter/material.dart`) and **plain Flutter state** (`ChangeNotifier`, `ListenableBuilder`, `StreamBuilder`, `StatefulWidget`). **DO NOT add `flutter_riverpod`, `provider`, `bloc`, `go_router`, `image_picker`, `share_plus`, or `flutter_local_notifications`.**
+- **Allowed Runtime Dependencies:** `material_ui`, `supabase_flutter`, `shared_preferences`, `firebase_core`, `firebase_messaging`.
 - **Backend:** Supabase Free Tier (Postgres + RLS + Realtime + Deno Edge Functions) + Firebase FCM only.
 - **Core Limits:** Casual async play, max 5 simultaneous open matches per player, 72-hour turn timer.
 - **Fog-of-War Security:** NEVER put challenge resolution or true opponent ranks in Flutter. All match mutations execute in Supabase Edge Functions (`create-match`, `join-match`, `submit-setup`, `submit-rps`, `choose-first-player`, `submit-move`, `match-action`). `matches_private` has ZERO client RLS policies. `moves` stores coordinates and generic outcome only—never piece ranks.

@@ -1,4 +1,4 @@
-package com.thristanity.salpakan_cc105_project
+﻿package com.thristanity.Salpakan
 
 import io.flutter.embedding.android.FlutterActivity
 
