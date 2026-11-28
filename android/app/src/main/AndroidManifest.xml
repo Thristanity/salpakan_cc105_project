@@ -1,4 +1,4 @@
-﻿<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
     <!-- Supabase Realtime and Firebase Cloud Messaging both need the network. -->
     <uses-permission android:name="android.permission.INTERNET"/>
     <!-- Android 13+ asks the player before any notification can be shown. -->

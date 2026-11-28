@@ -1,10 +1,10 @@
-﻿{
+{
     "name": "Salpakan!",
     "short_name": "Salpakan!",
     "start_url": ".",
     "display": "standalone",
-    "background_color": "#F7F4EC",
-    "theme_color": "#2E5D3A",
+    "background_color": "#1B3A2D",
+    "theme_color": "#1B3A2D",
     "description": "Salpakan! - asynchronous Game of the Generals.",
     "orientation": "portrait-primary",
     "prefer_related_applications": false,
