@@ -39,6 +39,12 @@
         <meta-data
             android:name="com.google.firebase.messaging.default_notification_channel_id"
             android:value="salpakan_matches" />
+        <!-- Required by firebase_messaging 17.1.0: without this flag the
+             installation-id API stays disabled and register() / unregister()
+             throw IllegalStateException: API disabled. -->
+        <meta-data
+            android:name="firebase_messaging_installation_id_enabled"
+            android:value="true" />
     </application>
     <!-- Required to query activities that can process text, see:
          https://developer.android.com/training/package-visibility and
