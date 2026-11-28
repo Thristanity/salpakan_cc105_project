@@ -83,6 +83,19 @@ Future<void> _tapCell(
   await tester.pump();
 }
 
+/// Collects the occupied home squares as `row,col` strings for comparisons.
+Set<String> _occupiedSquares(FormationDraft draft) {
+  final Set<String> squares = <String>{};
+  for (int row = 0; row < FormationDraft.rows; row += 1) {
+    for (int col = 0; col < FormationDraft.columns; col += 1) {
+      if (draft.isOccupied(row, col)) {
+        squares.add('$row,$col');
+      }
+    }
+  }
+  return squares;
+}
+
 void main() {
   group('FormationEditor', () {
     testWidgets('tap-to-place fills an empty home square', (
@@ -141,6 +154,29 @@ void main() {
       // 1. The roster is fully placed and still passes the validator.
       expect(draft.placedCount, FormationDraft.pieceCount);
       expect(FormationValidator.validate(draft).isValid, isTrue);
+    });
+
+    testWidgets('randomize moves the six empty squares on every tap', (
+      WidgetTester tester,
+    ) async {
+      _useTallPhone(tester);
+      final FormationDraft draft = FormationDraft();
+      await tester.pumpWidget(_EditorHost(draft: draft, random: Random(11)));
+
+      // 1. The first tap deals 21 pieces and keeps the draft legal.
+      await tester.tap(find.byKey(FormationEditor.randomizeKey));
+      await tester.pump();
+      final Set<String> firstDraw = _occupiedSquares(draft);
+      expect(firstDraw.length, FormationDraft.pieceCount);
+      expect(FormationValidator.validate(draft).isValid, isTrue);
+
+      // 2. The second tap must land on a different set of squares.
+      await tester.tap(find.byKey(FormationEditor.randomizeKey));
+      await tester.pump();
+      final Set<String> secondDraw = _occupiedSquares(draft);
+      expect(secondDraw.length, FormationDraft.pieceCount);
+      expect(FormationValidator.validate(draft).isValid, isTrue);
+      expect(secondDraw, isNot(equals(firstDraw)));
     });
 
     testWidgets('clear empties the draft and save reports to the page', (

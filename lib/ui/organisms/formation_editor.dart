@@ -309,19 +309,12 @@ class _FormationEditorState extends State<FormationEditor> {
     );
   }
 
-  /// Deals the canonical roster into a random legal layout.
+  /// Deals the canonical roster onto 21 of the 27 random home squares.
   void _randomize() {
-    // 1. Shuffle a copy so the roster counts can never drift.
-    final List<PieceRank> ranks = List<PieceRank>.of(PieceRank.roster);
-    ranks.shuffle(widget.random ?? Random());
+    // 1. The draft owns the shuffle, so a seeded Random keeps tests exact.
+    widget.draft.randomize(widget.random ?? Random());
 
-    // 2. Deal row-major from the back rank, which keeps rows 0-1 full.
-    widget.draft.clear();
-    for (int index = 0; index < ranks.length; index += 1) {
-      final int localRow = index ~/ FormationDraft.columns;
-      final int col = index % FormationDraft.columns;
-      widget.draft.place(ranks[index], localRow, col);
-    }
+    // 2. A new layout invalidates both the tray and the swap selections.
     setState(() {
       _selectedRank = null;
       _selectedCell = null;

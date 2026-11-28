@@ -213,6 +213,21 @@ grant select on public.moves to authenticated;
 revoke all on table public.matches_private from anon, authenticated;
 
 -- ----------------------------------------------------------------------------
+-- 9b. SERVICE-ROLE GRANTS (the role every Edge Function runs as)
+-- Each table the functions touch keeps an explicit grant instead of relying on
+-- project defaults: a missing default surfaces at runtime as
+-- "permission denied for table <name>" on the first query of a function.
+-- ----------------------------------------------------------------------------
+grant usage on schema public to service_role;
+grant select, insert, update, delete on public.profiles to service_role;
+grant select, insert, update, delete on public.saved_formations to service_role;
+grant select, insert, update, delete on public.matches to service_role;
+grant select, insert, update, delete on public.matches_private to service_role;
+grant select, insert, update, delete on public.player_views to service_role;
+grant select, insert, update, delete on public.moves to service_role;
+grant usage, select on sequence public.moves_id_seq to service_role;
+
+-- ----------------------------------------------------------------------------
 -- 10. ROW LEVEL SECURITY
 -- ----------------------------------------------------------------------------
 alter table public.profiles enable row level security;

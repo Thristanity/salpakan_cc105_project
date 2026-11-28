@@ -1,13 +1,34 @@
 ﻿/// TEST: FormationDraft
-/// Verifies placement, swap, clear and the A/B submit-setup payloads.
+/// Verifies placement, swap, clear, randomize and the A/B payloads.
 /// Runs as part of flutter test.
 library;
 
+import 'dart:math';
+
 import 'package:flutter_test/flutter_test.dart';
 import 'package:salpakan_cc105_project/core/logic/formation_draft.dart';
+import 'package:salpakan_cc105_project/core/logic/formation_validator.dart';
 import 'package:salpakan_cc105_project/core/models/formation_placement.dart';
 import 'package:salpakan_cc105_project/core/models/match_side.dart';
 import 'package:salpakan_cc105_project/core/models/piece_rank.dart';
+
+/// Collects the occupied squares as `row,col` strings for set comparisons.
+Set<String> _occupiedSquares(FormationDraft draft) {
+  final Set<String> squares = <String>{};
+  for (int row = 0; row < FormationDraft.rows; row += 1) {
+    for (int col = 0; col < FormationDraft.columns; col += 1) {
+      if (draft.isOccupied(row, col)) {
+        squares.add('$row,$col');
+      }
+    }
+  }
+  return squares;
+}
+
+/// Counts the home squares that hold no piece (six in a legal formation).
+int _emptySquareCount(FormationDraft draft) =>
+    (FormationDraft.rows * FormationDraft.columns) -
+    _occupiedSquares(draft).length;
 
 void main() {
   group('FormationDraft', () {
@@ -116,6 +137,51 @@ void main() {
       copy.clear();
       expect(draft.placedCount, 1);
       expect(copy.placedCount, 0);
+    });
+
+    test('randomize deals the roster onto 21 of the 27 home squares', () {
+      final FormationDraft draft = FormationDraft();
+      draft.randomize(Random(7));
+
+      // 1. Every piece is placed once, on its own square.
+      expect(draft.placedCount, FormationDraft.pieceCount);
+      expect(_occupiedSquares(draft).length, FormationDraft.pieceCount);
+      expect(_emptySquareCount(draft), 6);
+
+      // 2. A shuffled layout still passes the arbiter validator.
+      expect(FormationValidator.validate(draft).isValid, isTrue);
+    });
+
+    test('randomize moves the six empty squares between different seeds', () {
+      final FormationDraft first = FormationDraft()..randomize(Random(1));
+      final FormationDraft second = FormationDraft()..randomize(Random(2));
+
+      // 1. A different seed must choose a different set of occupied squares.
+      expect(_occupiedSquares(first), isNot(equals(_occupiedSquares(second))));
+      expect(_emptySquareCount(first), 6);
+      expect(_emptySquareCount(second), 6);
+
+      // 2. Both draws stay legal, so random holes never break a match.
+      expect(FormationValidator.validate(first).isValid, isTrue);
+      expect(FormationValidator.validate(second).isValid, isTrue);
+    });
+
+    test('two randomize calls on one draft differ', () {
+      final FormationDraft draft = FormationDraft();
+      final Random random = Random(42);
+
+      // 1. The first draw deals one layout.
+      draft.randomize(random);
+      final Set<String> firstDraw = _occupiedSquares(draft);
+
+      // 2. The second draw reuses the same source and still moves the holes.
+      draft.randomize(random);
+      final Set<String> secondDraw = _occupiedSquares(draft);
+
+      expect(firstDraw.length, FormationDraft.pieceCount);
+      expect(secondDraw.length, FormationDraft.pieceCount);
+      expect(secondDraw, isNot(equals(firstDraw)));
+      expect(FormationValidator.validate(draft).isValid, isTrue);
     });
   });
 }

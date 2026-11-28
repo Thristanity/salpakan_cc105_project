@@ -3,6 +3,9 @@
 /// Used by PresetsPage and SetupPage; rows are normalized 0..2.
 library;
 
+import 'dart:math';
+
+import '../models/board_coordinate.dart';
 import '../models/formation_placement.dart';
 import '../models/match_side.dart';
 import '../models/piece_rank.dart';
@@ -148,6 +151,31 @@ class FormationDraft {
     }
   }
 
+  /// Deals the canonical roster onto 21 random squares of the 27 home squares.
+  void randomize(Random random) {
+    // 1. Enumerate every home square: rows 0..2 by columns 0..8 (27 squares).
+    final List<BoardCoordinate> squares = <BoardCoordinate>[];
+    for (int row = 0; row < rows; row += 1) {
+      for (int col = 0; col < columns; col += 1) {
+        squares.add(BoardCoordinate(row: row, col: col));
+      }
+    }
+
+    // 2. Shuffle the squares first, so the six empty holes also move.
+    squares.shuffle(random);
+
+    // 3. Shuffle a copy of the roster so the rank counts can never drift.
+    final List<PieceRank> ranks = List<PieceRank>.of(PieceRank.roster);
+    ranks.shuffle(random);
+
+    // 4. Deal the 21 ranks onto the first 21 shuffled squares.
+    clear();
+    for (int index = 0; index < ranks.length; index += 1) {
+      final BoardCoordinate square = squares[index];
+      place(ranks[index], square.row, square.col);
+    }
+  }
+
   /// Replaces the grid with stored placements, ignoring out-of-range rows.
   void loadPlacements(Iterable<FormationPlacement> placements) {
     // 1. Start from a clean grid so a load always produces a known state.
@@ -201,6 +229,6 @@ class FormationDraft {
     return payload;
   }
 
-  /// An independent copy, used by the Randomize and Clear buttons.
+  /// An independent copy, used by the setup pages and the unit tests.
   FormationDraft copy() => FormationDraft.fromPlacements(toPlacements());
 }
