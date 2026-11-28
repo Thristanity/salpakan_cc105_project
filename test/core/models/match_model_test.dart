@@ -101,6 +101,32 @@ void main() {
       expect(match.owesRpsPick(MatchSide.sideB), isTrue);
     });
 
+    test('separates the current reveal from a tied earlier round', () {
+      // 1. A tie on Round 1 leaves Round 2 as the live round.
+      final MatchModel tie = MatchModel.fromJson(<String, dynamic>{
+        ..._row(status: 'RPS'),
+        'rps_round': 2,
+        'rps_a_ready_round': 1,
+        'rps_b_ready_round': 1,
+        'last_rps_reveal': <String, dynamic>{
+          'a_pick': 'PAPER',
+          'b_pick': 'PAPER',
+          'round': 1,
+        },
+      });
+
+      // 2. The reveal is older than the round, and it was a tie.
+      expect(tie.hasCurrentRpsReveal, isFalse);
+      expect(tie.isRpsTieReveal, isTrue);
+      expect(tie.owesRpsPick(MatchSide.sideA), isTrue);
+      expect(tie.owesRpsPick(MatchSide.sideB), isTrue);
+
+      // 3. The default row answers its own round and never ties.
+      final MatchModel decided = MatchModel.fromJson(_row());
+      expect(decided.hasCurrentRpsReveal, isTrue);
+      expect(decided.isRpsTieReveal, isFalse);
+    });
+
     test('reports a finished draw', () {
       final MatchModel match = MatchModel.fromJson(_row(status: 'FINISHED'));
       expect(match.status.isHistory, isTrue);

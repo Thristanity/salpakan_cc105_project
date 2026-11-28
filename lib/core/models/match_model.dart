@@ -237,6 +237,15 @@ class MatchModel {
   bool owesRpsPick(MatchSide side) =>
       status == MatchStatus.rps && readyRoundFor(side) < rpsRound;
 
+  /// True when the stored reveal already answers the current round.
+  bool get hasCurrentRpsReveal => lastRpsRevealRound == rpsRound;
+
+  /// True when the stored reveal was a tie, so the same round replays.
+  bool get isRpsTieReveal =>
+      lastRpsRevealRound > 0 &&
+      lastRpsAPick != null &&
+      lastRpsAPick == lastRpsBPick;
+
   /// True when the signed-in user won the finished match.
   bool isWinner(String userId) => winnerId == userId;
 

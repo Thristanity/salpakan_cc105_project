@@ -93,6 +93,7 @@ class _MatchPageState extends State<MatchPage> {
   MatchService? _createdService;
   bool _isBusy = false;
   RpsPick? _pendingPick;
+  int _pendingRound = 0;
 
   /// Match service handle, created only when an action actually runs.
   MatchService get _api =>
@@ -306,29 +307,43 @@ class _MatchPageState extends State<MatchPage> {
 
   /// The RPS phase, with the picks that are already public.
   Widget _buildRps(MatchModel match, MatchSide side) {
-    // 1. A pick is public only once the server reveals that round.
-    final bool isRevealed = match.lastRpsRevealRound == match.rpsRound;
-    final RpsPick? myRevealed = side == MatchSide.sideA
-        ? match.lastRpsAPick
-        : match.lastRpsBPick;
-    final RpsPick? opponentRevealed = side == MatchSide.sideA
-        ? match.lastRpsBPick
-        : match.lastRpsAPick;
+    final int currentRound = match.rpsRound;
 
-    // 2. A pick this page just sent counts as locked before the reveal.
-    final RpsPick? myPick = myRevealed ?? _pendingPick;
-    final bool owesPick = match.owesRpsPick(side);
-    final bool isTie =
-        isRevealed && myRevealed != null && opponentRevealed == myRevealed;
+    // 1. A pick is public only when the reveal answers THIS round. The row
+    //    keeps the previous reveal after a tie, so it must never be treated
+    //    as a lock for the new round.
+    final RpsPick? myRevealedNow = match.hasCurrentRpsReveal
+        ? (side == MatchSide.sideA ? match.lastRpsAPick : match.lastRpsBPick)
+        : null;
+    final RpsPick? opponentRevealedNow = match.hasCurrentRpsReveal
+        ? (side == MatchSide.sideA ? match.lastRpsBPick : match.lastRpsAPick)
+        : null;
+
+    // 2. The server ready round is the only proof that this player already
+    //    answered the current round; the reveal is not proof of anything.
+    final bool hasSubmitted = !match.owesRpsPick(side);
+    final bool hasPending =
+        _pendingPick != null && _pendingRound == currentRound;
+    final bool hasLocked = hasSubmitted || hasPending;
+
+    // 3. The highlighted pick is this round's pending pick, or the reveal.
+    final RpsPick? lockedPick = hasPending ? _pendingPick : myRevealedNow;
+
+    // 4. An older reveal that tied stays on screen as the tie banner while
+    //    the three pick buttons stay unlocked for the new round.
+    final bool isTie = match.isRpsTieReveal;
 
     return RpsBattlePanel(
-      round: match.rpsRound,
+      round: currentRound,
       opponentName: _opponentLabel(match),
-      myLockedPick: myPick,
-      opponentLockedPick: isRevealed ? opponentRevealed : null,
+      myLockedPick: lockedPick,
+      opponentLockedPick: opponentRevealedNow,
+      isLocked: hasLocked,
       isTie: isTie,
-      isBusy: _isBusy || !owesPick,
-      onLockIn: _lockPick,
+      tieRound: isTie ? match.lastRpsRevealRound : null,
+      tiePick: isTie ? match.lastRpsAPick : null,
+      isBusy: _isBusy,
+      onLockIn: (RpsPick pick) => _lockPick(currentRound, pick),
     );
   }
 
@@ -439,14 +454,26 @@ class _MatchPageState extends State<MatchPage> {
     );
   }
 
-  /// Locks one Rock / Paper / Scissors pick for the current round.
-  Future<void> _lockPick(RpsPick pick) async {
-    // 1. Remember the pick so the grid shows it as locked immediately.
-    setState(() => _pendingPick = pick);
-    await _run(
+  /// Locks one Rock / Paper / Scissors pick for the given round.
+  Future<void> _lockPick(int round, RpsPick pick) async {
+    // 1. Remember the pick with its round, so only that round looks locked.
+    setState(() {
+      _pendingPick = pick;
+      _pendingRound = round;
+    });
+
+    // 2. A failed request must hand the buttons back instead of locking the
+    //    player out of a round the server never received.
+    final bool didSubmit = await _run(
       (MatchService service) =>
           service.submitRps(matchId: widget.matchId, pick: pick),
     );
+    if (!didSubmit && mounted) {
+      setState(() {
+        _pendingPick = null;
+        _pendingRound = 0;
+      });
+    }
   }
 
   /// Tells the server who takes the first move.
@@ -499,20 +526,24 @@ class _MatchPageState extends State<MatchPage> {
   }
 
   /// Runs one service request with the shared busy and error handling.
-  Future<void> _run(Future<void> Function(MatchService service) request) async {
+  /// Returns true when the server accepted the request.
+  Future<bool> _run(Future<void> Function(MatchService service) request) async {
     // 1. One request at a time keeps the board and the buttons honest.
     if (_isBusy) {
-      return;
+      return false;
     }
     setState(() => _isBusy = true);
 
     try {
       // 2. The service translates every failure into an AppException.
       await request(_api);
+      return true;
     } on AppException catch (error) {
       _showMessage(error.message);
+      return false;
     } catch (_) {
       _showMessage('That did not reach the server. Please try again.');
+      return false;
     } finally {
       if (mounted) {
         setState(() => _isBusy = false);

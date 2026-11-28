@@ -20,7 +20,10 @@ class RpsBattlePanel extends StatefulWidget {
     required this.myLockedPick,
     required this.opponentLockedPick,
     required this.onLockIn,
+    this.isLocked = false,
     this.isTie = false,
+    this.tieRound,
+    this.tiePick,
     this.isBusy = false,
   });
 
@@ -39,7 +42,7 @@ class RpsBattlePanel extends StatefulWidget {
   /// Username of the other player, printed in the reveal line.
   final String opponentName;
 
-  /// Pick the viewer already locked in, or null while they still owe one.
+  /// Pick the viewer locked in for this round, or null while it is hidden.
   final RpsPick? myLockedPick;
 
   /// Pick the opponent revealed, or null until the round is resolved.
@@ -48,8 +51,18 @@ class RpsBattlePanel extends StatefulWidget {
   /// Reports the chosen pick when the lock-in button is tapped.
   final ValueChanged<RpsPick> onLockIn;
 
+  /// True when the server stored a pick for this round, even when the pick
+  /// itself is still hidden (for example after the app was restarted).
+  final bool isLocked;
+
   /// True when the last reveal was a tie, which replays the round.
   final bool isTie;
+
+  /// Round that ended in a tie, or null when there is no tie to report.
+  final int? tieRound;
+
+  /// Hand both players played in that tie, or null when it is unknown.
+  final RpsPick? tiePick;
 
   /// True while the lock-in request is in flight.
   final bool isBusy;
@@ -64,12 +77,24 @@ class _RpsBattlePanelState extends State<RpsBattlePanel> {
   RpsPick? _selected;
 
   @override
-  Widget build(BuildContext context) {
-    final bool hasLocked = widget.myLockedPick != null;
+  void didUpdateWidget(RpsBattlePanel oldWidget) {
+    super.didUpdateWidget(oldWidget);
 
-    // 1. Round indicator first, then the three-button pick grid.
-    // 2. The button is replaced by a waiting line once the pick is stored.
-    // 3. The tie or reveal summary closes the panel.
+    // 1. A new round always starts with no highlight, so nothing looks chosen
+    //    after a tie moved the match to the next round.
+    if (oldWidget.round != widget.round) {
+      _selected = null;
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    // 1. The grid is locked only for a pick that belongs to this round.
+    final bool hasLocked = widget.isLocked || widget.myLockedPick != null;
+
+    // 2. Round indicator first, then the three-button pick grid.
+    // 3. The button is replaced by a waiting line once the pick is stored.
+    // 4. The tie or reveal summary closes the panel.
     return Column(
       mainAxisSize: MainAxisSize.min,
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -120,8 +145,8 @@ class _RpsBattlePanelState extends State<RpsBattlePanel> {
           _buildSummaryCard(
             key: RpsBattlePanel.tieKey,
             icon: Icons.refresh,
-            title: 'Tie! Replaying round ${widget.round}',
-            detail: 'Both players picked the same hand.',
+            title: _tieTitle(),
+            detail: _tieDetail(),
             tone: AppTheme.lastMoveHighlight,
           ),
         ] else if (widget.opponentLockedPick != null) ...<Widget>[
@@ -138,6 +163,29 @@ class _RpsBattlePanelState extends State<RpsBattlePanel> {
         ],
       ],
     );
+  }
+
+  /// Headline of the tie card, naming the round and the hand that tied.
+  String _tieTitle() {
+    final int? tieRound = widget.tieRound;
+    final RpsPick? tiePick = widget.tiePick;
+
+    // 1. Without the previous reveal the card still explains the replay.
+    if (tieRound == null || tiePick == null) {
+      return 'Tie! Pick again for Round ${widget.round}';
+    }
+
+    // 2. The em dash is escaped so the source file stays plain ASCII.
+    return 'Round $tieRound: ${tiePick.label} vs ${tiePick.label} \u2014 Tie!';
+  }
+
+  /// Second line of the tie card: what the player has to do next.
+  String _tieDetail() {
+    // 1. A tied reveal means the same round is replayed right away.
+    if (widget.tieRound == null || widget.tiePick == null) {
+      return 'Both players picked the same hand.';
+    }
+    return 'Pick again for Round ${widget.round}.';
   }
 
   /// Tie or reveal card, tinted with the tone that belongs to the moment.
