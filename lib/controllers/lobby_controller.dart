@@ -36,6 +36,9 @@ typedef PublicChallengesLoader = Future<List<MatchModel>> Function(
   String? excludeUserId,
 );
 
+/// Reads the signed-in player's own profile; swapped out in the tests.
+typedef OwnProfileLoader = Future<Profile?> Function(String userId);
+
 /// Holds the grouped lobby, the opponent cache and the alert stream.
 class LobbyController extends ChangeNotifier {
   /// Creates the controller; the real service is built on first use only.
@@ -45,12 +48,14 @@ class LobbyController extends ChangeNotifier {
     MatchesLoader? snapshotLoader,
     ProfilesLoader? profileResolver,
     PublicChallengesLoader? challengeLoader,
+    OwnProfileLoader? ownProfileLoader,
     bool watchLifecycle = true,
   }) : _injectedService = matchService,
        _matchesStream = streamFactory,
        _matchesLoader = snapshotLoader,
        _profilesLoader = profileResolver,
        _publicLoader = challengeLoader,
+       _ownProfileRowLoader = ownProfileLoader,
        _observeLifecycle = watchLifecycle;
 
   /// Hard cap from the PRD: five unfinished matches per player.
@@ -61,6 +66,7 @@ class LobbyController extends ChangeNotifier {
   final MatchesLoader? _matchesLoader;
   final ProfilesLoader? _profilesLoader;
   final PublicChallengesLoader? _publicLoader;
+  final OwnProfileLoader? _ownProfileRowLoader;
   final bool _observeLifecycle;
 
   MatchService? _service;
@@ -79,6 +85,8 @@ class LobbyController extends ChangeNotifier {
   Map<LobbyGroup, List<MatchModel>> _grouped = _emptyGroups();
   Map<String, int> _slotIndexes = <String, int>{};
   Map<String, Profile> _profiles = <String, Profile>{};
+  Profile? _ownProfile;
+  bool _isLoadingOwnProfile = false;
   Map<String, MatchStatus> _previousStatuses = <String, MatchStatus>{};
   Map<String, bool> _previousMyTurn = <String, bool>{};
 
@@ -90,6 +98,9 @@ class LobbyController extends ChangeNotifier {
 
   /// Profile UUID the lobby is currently grouped for, or null.
   String? get viewerId => _viewerId;
+
+  /// The signed-in player's own profile (wins / losses / draws), or null.
+  Profile? get ownProfile => _ownProfile;
 
   /// True while a full snapshot is still on its way.
   bool get isLoading => _isLoading;
@@ -188,6 +199,8 @@ class LobbyController extends ChangeNotifier {
     _matches = const <MatchModel>[];
     _publicMatches = const <MatchModel>[];
     _profiles = <String, Profile>{};
+    _ownProfile = null;
+    _isLoadingOwnProfile = false;
     _grouped = _emptyGroups();
     _slotIndexes = <String, int>{};
     _previousStatuses = <String, MatchStatus>{};
@@ -196,13 +209,15 @@ class LobbyController extends ChangeNotifier {
     _notify();
   }
 
-  /// Reads the lobby once, used on resume and after a join or a cancel.
+  /// Reads the lobby and my own profile once, used on resume and after a match.
   Future<void> refresh() async {
+    // 1. Without a signed-in player there is nothing to read.
     final String? viewerId = _viewerId;
     if (viewerId == null) {
       return;
     }
 
+    // 2. The match snapshot comes from the injected seam or the API.
     try {
       final MatchesLoader? loader = _matchesLoader;
       final List<MatchModel> matches = loader != null
@@ -219,6 +234,10 @@ class LobbyController extends ChangeNotifier {
       _isLoading = false;
       _notify();
     }
+
+    // 3. Resuming the app or coming back from a match also re-reads my own
+    //    counters, because a match may have finished while I was away.
+    await refreshOwnProfile();
   }
 
   /// Loads the open public challenges shown by the Play sheet.
@@ -234,6 +253,37 @@ class LobbyController extends ChangeNotifier {
       _notify();
     } catch (error) {
       debugPrint('[lobby] could not load the public challenges: $error');
+    }
+  }
+
+  /// Re-reads my own profile so the stats strip is never stale after a finish.
+  Future<void> refreshOwnProfile() async {
+    // 1. Without a signed-in player there is nothing to read.
+    final String? viewerId = _viewerId;
+    if (viewerId == null || _isLoadingOwnProfile) {
+      return;
+    }
+
+    _isLoadingOwnProfile = true;
+    try {
+      // 2. One row: through the injected seam in the tests, otherwise the API.
+      final OwnProfileLoader? loader = _ownProfileRowLoader;
+      final Profile? profile = loader != null
+          ? await loader(viewerId)
+          : await _api.fetchProfile(viewerId);
+
+      // 3. A null row keeps the counters already on screen instead of zeroing.
+      if (profile == null || viewerId != _viewerId) {
+        return;
+      }
+
+      // 4. The new counters reach the stats strip through notifyListeners.
+      _ownProfile = profile;
+      _notify();
+    } catch (error) {
+      debugPrint('[lobby] could not load my own profile: $error');
+    } finally {
+      _isLoadingOwnProfile = false;
     }
   }
 
@@ -256,10 +306,17 @@ class LobbyController extends ChangeNotifier {
       _slotIndexes = LobbyGrouping.slotIndexes(matches, viewerId);
     }
 
-    // 3. Turn changes and finishes deserve a floating SnackBar.
+    // 3. A match that just finished already changed my wins / losses / draws on
+    //    the backend, so my own profile is re-read right away instead of after
+    //    a full page reload.
+    if (_hasNewlyFinishedMatch(matches, viewerId)) {
+      unawaited(refreshOwnProfile());
+    }
+
+    // 4. Turn changes and finishes deserve a floating SnackBar.
     _emitAlerts(matches, viewerId: viewerId);
 
-    // 4. Opponent names are fetched once per new profile id.
+    // 5. Opponent names are fetched once per new profile id.
     unawaited(_ensureProfiles());
     _isLoading = false;
     _notify();
@@ -369,6 +426,31 @@ class LobbyController extends ChangeNotifier {
     debugPrint('[lobby] the matches stream failed: $error');
     _errorMessage = 'Live updates stopped. Pull the app back to refresh.';
     _notify();
+  }
+
+  /// True when one of my matches just turned FINISHED since the last snapshot.
+  bool _hasNewlyFinishedMatch(List<MatchModel> matches, String? viewerId) {
+    // 1. Without a player id nothing can be attributed to me.
+    if (viewerId == null) {
+      return false;
+    }
+
+    // 2. The very first snapshot is the baseline, never a transition.
+    if (_previousStatuses.isEmpty) {
+      return false;
+    }
+
+    // 3. Only my own matches count, and only when the status actually changed.
+    for (final MatchModel match in matches) {
+      final bool isMine = match.isParticipant(viewerId);
+      final bool isFinished = match.status == MatchStatus.finished;
+      final bool wasFinished =
+          _previousStatuses[match.id] == MatchStatus.finished;
+      if (isMine && isFinished && !wasFinished) {
+        return true;
+      }
+    }
+    return false;
   }
 
   /// Emits the turn and finish alerts for one snapshot.

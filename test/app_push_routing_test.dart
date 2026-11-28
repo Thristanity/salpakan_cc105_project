@@ -112,8 +112,11 @@ Future<_FakePushService> _pumpShell(WidgetTester tester) async {
   final SharedPreferences preferences = await SharedPreferences.getInstance();
   final ThemeController theme = ThemeController(preferences: preferences);
 
-  // 3. The single lobby stream is empty: routing never needs match rows.
+  // 3. The single lobby stream is empty and every read stays offline: routing
+  //    never needs match rows, and Home still re-reads my own profile.
+  final _OfflineMatchService matches = _OfflineMatchService();
   final LobbyController lobby = LobbyController(
+    matchService: matches,
     streamFactory: (String userId) => const Stream<List<MatchModel>>.empty(),
     challengeLoader: (String? excludeUserId) async => <MatchModel>[],
     profileResolver: (Iterable<String> ids) async => <String, Profile>{},
@@ -131,7 +134,7 @@ Future<_FakePushService> _pumpShell(WidgetTester tester) async {
       ),
       themeController: theme,
       lobbyController: lobby,
-      matchService: _OfflineMatchService(),
+      matchService: matches,
       pushService: push,
       isConfigured: true,
     ),

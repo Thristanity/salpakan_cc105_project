@@ -54,6 +54,8 @@ void main() {
         profileResolver: (Iterable<String> ids) async => <String, Profile>{
           for (final String id in ids) id: Profile(id: id, username: 'Bantay'),
         },
+        ownProfileLoader: (String userId) async =>
+            Profile(id: userId, username: 'Bantay'),
         challengeLoader: (String? excludeUserId) async => <MatchModel>[],
         watchLifecycle: false,
       );
@@ -200,6 +202,74 @@ void main() {
       expect(controller.opponentNameFor(match), 'Waiting for opponent');
       expect(controller.cardTitle(match), 'Private room');
       expect(controller.clockLabelFor(match), 'Waiting for a player');
+    });
+
+    test('my own profile reloads when a match finishes', () async {
+      // 1. This controller counts the own-profile reads and answers with them,
+      //    so a reload is visible in the counters.
+      int profileReads = 0;
+      final LobbyController local = LobbyController(
+        streamFactory: (String userId) => const Stream<List<MatchModel>>.empty(),
+        snapshotLoader: (String userId) async => <MatchModel>[],
+        profileResolver: (Iterable<String> ids) async => <String, Profile>{},
+        ownProfileLoader: (String userId) async {
+          profileReads += 1;
+          return Profile(id: userId, username: 'Bantay', wins: profileReads);
+        },
+        challengeLoader: (String? excludeUserId) async => <MatchModel>[],
+        watchLifecycle: false,
+      );
+      addTearDown(local.dispose);
+      await local.start('user-a');
+
+      // 2. The first snapshot is only the baseline, so nothing is read yet.
+      local.applyMatches(<MatchModel>[
+        _match(id: 'm-1', currentTurnId: 'user-a'),
+      ]);
+      await pumpEventQueue();
+      expect(local.ownProfile, isNull);
+      expect(profileReads, 0);
+
+      // 3. The same match turning FINISHED reloads my profile by itself.
+      local.applyMatches(<MatchModel>[
+        _match(id: 'm-1', status: MatchStatus.finished, winnerId: 'user-a'),
+      ]);
+      await pumpEventQueue();
+      expect(profileReads, 1);
+      expect(local.ownProfile?.id, 'user-a');
+      expect(local.ownProfile?.wins, 1);
+
+      // 4. A repeated finished snapshot is not a new transition.
+      local.applyMatches(<MatchModel>[
+        _match(id: 'm-1', status: MatchStatus.finished, winnerId: 'user-a'),
+      ]);
+      await pumpEventQueue();
+      expect(profileReads, 1);
+      expect(local.ownProfile?.wins, 1);
+    });
+
+    test('refresh reloads my own profile', () async {
+      // 1. The lobby snapshot is empty, so only the profile read is counted.
+      int profileReads = 0;
+      final LobbyController local = LobbyController(
+        streamFactory: (String userId) => const Stream<List<MatchModel>>.empty(),
+        snapshotLoader: (String userId) async => <MatchModel>[],
+        profileResolver: (Iterable<String> ids) async => <String, Profile>{},
+        ownProfileLoader: (String userId) async {
+          profileReads += 1;
+          return Profile(id: userId, username: 'Bantay', losses: profileReads);
+        },
+        challengeLoader: (String? excludeUserId) async => <MatchModel>[],
+        watchLifecycle: false,
+      );
+      addTearDown(local.dispose);
+      await local.start('user-a');
+      expect(profileReads, 0);
+
+      // 2. Resuming the app reads the rows and my counters once.
+      await local.refresh();
+      expect(profileReads, 1);
+      expect(local.ownProfile?.losses, 1);
     });
   });
 }

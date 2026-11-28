@@ -98,10 +98,11 @@ class _HomePageState extends State<HomePage> {
   @override
   void initState() {
     super.initState();
-    // 1. A profile handed in by the shell wins over a second network read.
+    // 1. A profile handed in by the shell paints the first frame; otherwise the
+    //    lobby controller loads my own profile for us.
     _profile = widget.initialProfile;
     if (_profile == null) {
-      unawaited(_loadProfile());
+      unawaited(widget.lobbyController.refreshOwnProfile());
     }
   }
 
@@ -117,21 +118,25 @@ class _HomePageState extends State<HomePage> {
     );
   }
 
-  /// Loads the username and the win / loss / draw counters once.
-  Future<void> _loadProfile() async {
-    final String userId = _userId;
-    if (userId.isEmpty) {
-      return;
+  /// The freshest own profile: the lobby controller's copy wins over the seed.
+  Profile? get _liveProfile {
+    // 1. The controller owns the counters once it has read the signed-in row.
+    final Profile? live = widget.lobbyController.ownProfile;
+    if (live != null) {
+      return live;
     }
-    try {
-      final Profile? profile = await _api.fetchProfile(userId);
-      if (!mounted) {
-        return;
-      }
-      setState(() => _profile = profile);
-    } catch (error) {
-      debugPrint('[home] could not load the profile: $error');
+
+    // 2. Otherwise the profile handed in by the shell is shown, as long as it
+    //    belongs to the player the lobby is grouped for.
+    final Profile? seeded = _profile;
+    if (seeded == null) {
+      return null;
     }
+    final String? viewerId = widget.lobbyController.viewerId;
+    if (viewerId != null && viewerId != seeded.id) {
+      return null;
+    }
+    return seeded;
   }
 
   /// Assembles the five HomeTemplate slots.
@@ -207,9 +212,11 @@ class _HomePageState extends State<HomePage> {
 
   /// The pinned stats strip with the Active / History toggle.
   Widget _buildStats(BuildContext context) {
-    final Profile? profile = _profile;
+    // 1. Reading the controller inside ListenableBuilder keeps the counters
+    //    fresh when a finished match reloads my own profile.
+    final Profile? profile = _liveProfile;
 
-    // 1. Missing counters simply read as zero until the profile arrives.
+    // 2. Missing counters simply read as zero until the profile arrives.
     return PlayerStatsStrip(
       wins: profile?.wins ?? 0,
       losses: profile?.losses ?? 0,
@@ -222,7 +229,7 @@ class _HomePageState extends State<HomePage> {
 
   /// The display name of the signed-in player, with calm fallbacks.
   String _username() {
-    final Profile? profile = _profile;
+    final Profile? profile = _liveProfile;
     if (profile != null && profile.username.isNotEmpty) {
       return profile.username;
     }
@@ -464,6 +471,10 @@ class _HomePageState extends State<HomePage> {
     } finally {
       // 3. Clearing the id re-enables the floating notifications.
       widget.onActiveMatchChanged?.call(null);
+
+      // 4. The match may have finished while it was open, so the lobby and my
+      //    own counters are re-read before Home is visible again.
+      unawaited(widget.lobbyController.refresh());
     }
   }
 
