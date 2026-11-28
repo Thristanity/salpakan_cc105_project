@@ -3,6 +3,9 @@
 /// over to SalpakanApp. A missing configuration shows the clean error screen.
 library;
 
+import 'package:firebase_core/firebase_core.dart';
+import 'package:firebase_messaging/firebase_messaging.dart';
+import 'package:flutter/foundation.dart' show debugPrint, kIsWeb;
 import 'package:flutter/services.dart' show DeviceOrientation, SystemChrome;
 import 'package:material_ui/material_ui.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -11,6 +14,17 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 import 'app.dart';
 import 'core/config/app_env.dart';
 import 'core/services/push_service.dart';
+
+/// HANDLER: background push
+/// Runs in its own isolate when a push arrives while the app is not visible.
+/// Registered by main() through `FirebaseMessaging.onBackgroundMessage`.
+///
+/// Android paints the system notification itself (every payload carries a
+/// `notification` block), so this handler only records the message id.
+@pragma('vm:entry-point')
+Future<void> salpakanBackgroundHandler(RemoteMessage message) async {
+  debugPrint('[push] background message ${message.messageId}');
+}
 
 /// Starts the Salpakan! app.
 Future<void> main() async {
@@ -39,14 +53,32 @@ Future<void> main() async {
     // 5. The theme choice lives in shared_preferences.
     final SharedPreferences preferences = await SharedPreferences.getInstance();
 
-    // 6. FCM is Android only; PushService stays silent on Web and in tests.
+    // 6. Firebase powers Android push only; Web keeps the in-app SnackBars.
+    if (!kIsWeb) {
+      try {
+        // 6a. The handler must exist before the first background push arrives.
+        FirebaseMessaging.onBackgroundMessage(salpakanBackgroundHandler);
+      } catch (error) {
+        debugPrint('[push] background handler skipped: $error');
+      }
+
+      try {
+        // 6b. google-services.json supplies the Android Firebase options.
+        await Firebase.initializeApp();
+      } catch (error) {
+        // 6c. A clone without google-services.json still boots normally.
+        debugPrint('[push] Firebase is not configured: $error');
+      }
+    }
+
+    // 7. PushService stays silent whenever there is no Firebase app.
     final PushService pushService = PushService();
 
     runApp(
       SalpakanApp(themePreferences: preferences, pushService: pushService),
     );
   } catch (error) {
-    // 7. A failed boot still shows a readable screen instead of a crash.
+    // 8. A failed boot still shows a readable screen instead of a crash.
     runApp(SalpakanApp(bootError: 'Startup failed: $error'));
   }
 }

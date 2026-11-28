@@ -1,7 +1,15 @@
 ﻿plugins {
     id("com.android.application")
+    // Kotlin compiles MainActivity.kt and the `kotlin { }` block below.
+    id("org.jetbrains.kotlin.android")
     // The Flutter Gradle Plugin must be applied after the Android and Kotlin Gradle plugins.
     id("dev.flutter.flutter-gradle-plugin")
+}
+
+// google-services.json is git-ignored, so CI and fresh clones have no Firebase
+// config. Applying the plugin only when the file exists keeps those builds green.
+if (file("google-services.json").exists()) {
+    apply(plugin = "com.google.gms.google-services")
 }
 
 android {

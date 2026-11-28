@@ -17,12 +17,14 @@ import 'controllers/theme_controller.dart';
 import 'core/config/app_env.dart';
 import 'core/config/app_identity.dart';
 import 'core/models/push_event.dart';
+import 'core/models/push_event_type.dart';
 import 'core/services/match_service.dart';
 import 'core/services/push_service.dart';
 import 'core/theme/app_theme.dart';
 import 'ui/pages/auth_page.dart';
 import 'ui/pages/home_page.dart';
 import 'ui/pages/match_page.dart';
+import 'ui/pages/setup_page.dart';
 import 'ui/pages/splash_page.dart';
 
 /// The MaterialApp shell with the two global keys and the alert wiring.
@@ -42,6 +44,11 @@ class SalpakanApp extends StatefulWidget {
 
   /// Key for the configuration error line, used by the widget tests.
   static const Key configErrorKey = Key('app-config-error');
+
+  /// True when a tapped push belongs to the SETUP phase, where the player still
+  /// has to lock in a formation. Every other push opens the live match.
+  static bool pushOpensSetup(PushEventType type) =>
+      type == PushEventType.matchJoined || type == PushEventType.rpsReady;
 
   /// Controller override, mainly for the widget tests.
   final AuthController? authController;
@@ -80,6 +87,11 @@ class _SalpakanAppState extends State<SalpakanApp> {
   late final AuthController _auth;
   late final ThemeController _theme;
   late final LobbyController _lobby;
+
+  /// One match service for Home and every screen a push tap opens. Without it
+  /// a notification-opened MatchPage would have no stream to listen to.
+  late final MatchService _matchService =
+      widget.matchService ?? MatchService();
 
   StreamSubscription<PushEvent>? _pushSub;
   StreamSubscription<PushEvent>? _tapSub;
@@ -167,7 +179,7 @@ class _SalpakanAppState extends State<SalpakanApp> {
           authController: _auth,
           themeController: _theme,
           lobbyController: _lobby,
-          matchService: widget.matchService,
+          matchService: _matchService,
           pushService: widget.pushService,
           onActiveMatchChanged: (String? matchId) => _activeMatchId = matchId,
         );
@@ -203,7 +215,10 @@ class _SalpakanAppState extends State<SalpakanApp> {
             _showAlert(matchId: event.matchId, message: event.snackBarMessage),
       );
       _tapSub = push.tapEvents.listen(
-        (PushEvent event) => _openMatch(event.matchId),
+        (PushEvent event) => _openMatch(
+          event.matchId,
+          opensSetup: SalpakanApp.pushOpensSetup(event.type),
+        ),
       );
     }
     _alertSub = _lobby.alerts.listen(
@@ -237,8 +252,8 @@ class _SalpakanAppState extends State<SalpakanApp> {
     );
   }
 
-  /// Pushes the match page from a push tap or an `Open` action.
-  void _openMatch(String matchId) {
+  /// Pushes the screen a push tap (or an `Open` action) should show.
+  void _openMatch(String matchId, {bool opensSetup = false}) {
     final NavigatorState? navigator = _navigatorKey.currentState;
     final String viewerId = _auth.userId ?? '';
 
@@ -247,19 +262,29 @@ class _SalpakanAppState extends State<SalpakanApp> {
       return;
     }
 
-    // 2. The page remembers it is open so further alerts stay quiet.
+    // 2. SetupPage takes over before play starts and replaces itself with
+    //    MatchPage as soon as the server leaves the SETUP status.
+    final Widget page = opensSetup
+        ? SetupPage(
+            matchId: matchId,
+            viewerId: viewerId,
+            matchService: _matchService,
+          )
+        : MatchPage(
+            matchId: matchId,
+            viewerId: viewerId,
+            playerNames: _lobby.playerNames,
+            matchService: _matchService,
+            onBackToHome: () => navigator.pop(),
+          );
+
+    // 3. The page remembers it is open so further alerts stay quiet.
     _activeMatchId = matchId;
     unawaited(
       navigator
           .push<void>(
             MaterialPageRoute<void>(
-              builder: (BuildContext context) => MatchPage(
-                matchId: matchId,
-                viewerId: viewerId,
-                playerNames: _lobby.playerNames,
-                matchService: widget.matchService,
-                onBackToHome: () => navigator.pop(),
-              ),
+              builder: (BuildContext context) => page,
             ),
           )
           .whenComplete(() {

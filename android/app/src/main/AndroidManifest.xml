@@ -1,4 +1,8 @@
 ﻿<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <!-- Supabase Realtime and Firebase Cloud Messaging both need the network. -->
+    <uses-permission android:name="android.permission.INTERNET"/>
+    <!-- Android 13+ asks the player before any notification can be shown. -->
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS"/>
     <application
         android:label="Salpakan!"
         android:name="${applicationName}"
@@ -31,6 +35,10 @@
         <meta-data
             android:name="flutterEmbedding"
             android:value="2" />
+        <!-- Every Salpakan! push must land in the channel MainActivity creates. -->
+        <meta-data
+            android:name="com.google.firebase.messaging.default_notification_channel_id"
+            android:value="salpakan_matches" />
     </application>
     <!-- Required to query activities that can process text, see:
          https://developer.android.com/training/package-visibility and

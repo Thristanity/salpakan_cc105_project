@@ -17,7 +17,8 @@ class PushService {
   PushService({SupabaseClient? client})
       : _client = client ?? Supabase.instance.client;
 
-  /// Native channel created in MainActivity.kt (Milestone 6).
+  /// Native channel created in MainActivity.kt; matches DEFAULT_CHANNEL_ID in
+  /// `supabase/functions/_shared/fcm.ts`.
   static const String channelId = 'salpakan_matches';
 
   /// Clearing the stored token must never delay the sign-out flow.
@@ -95,13 +96,15 @@ class PushService {
         sound: true,
       );
 
-      // 5. Register the current token and keep it fresh.
+      // 5. Listen for the token before registering, otherwise the very first
+      //    registration can emit before this listener exists and be lost.
       _userId = userId;
-      await FirebaseMessaging.instance.register();
-      // 5b. The token arrives through onRegistered and is stored there.
       await _refreshSub?.cancel();
       _refreshSub = FirebaseMessaging.instance.onRegistered
           .listen(_handleTokenRefresh);
+
+      // 5b. register() makes FCM issue the token for this device.
+      await FirebaseMessaging.instance.register();
 
       // 6. Foreground messages become SnackBars; taps open the match.
       await _foregroundSub?.cancel();
