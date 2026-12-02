@@ -11,8 +11,8 @@ import 'package:material_ui/material_ui.dart';
 import '../../controllers/auth_controller.dart';
 import '../../controllers/lobby_controller.dart';
 import '../../controllers/theme_controller.dart';
+import '../../core/logic/error_mapper.dart';
 import '../../core/logic/lobby_group.dart';
-import '../../core/models/app_exception.dart';
 import '../../core/models/match_action.dart';
 import '../../core/models/match_model.dart';
 import '../../core/models/match_status.dart';
@@ -650,10 +650,9 @@ class _HomePageState extends State<HomePage> {
           },
         ),
       );
-    } on AppException catch (error) {
-      _showMessage(error.message);
-    } catch (_) {
-      _showMessage('We could not create the room. Please try again.');
+    } catch (error) {
+      // 3. The mapper keeps the room failure readable and free of internals.
+      _showMessage(ErrorMapper.message(error, scope: 'home'));
     }
   }
 
@@ -694,10 +693,9 @@ class _HomePageState extends State<HomePage> {
     try {
       await request();
       _showMessage(successMessage);
-    } on AppException catch (error) {
-      _showMessage(error.message);
-    } catch (_) {
-      _showMessage('That did not go through. Please try again.');
+    } catch (error) {
+      // 3. One mapper call keeps every lobby failure free of raw text.
+      _showMessage(ErrorMapper.message(error, scope: 'home'));
     } finally {
       if (mounted) {
         setState(() => _isSheetBusy = false);

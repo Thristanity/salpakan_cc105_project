@@ -5,6 +5,7 @@ library;
 
 import 'package:supabase_flutter/supabase_flutter.dart';
 
+import '../logic/error_mapper.dart';
 import '../models/app_exception.dart';
 import '../models/board_coordinate.dart';
 import '../models/formation_placement.dart';
@@ -338,11 +339,15 @@ class MatchService {
       }
       return <String, dynamic>{};
     } on FunctionException catch (error) {
-      // 3. The function answers `{ error: { code, message, details } }`.
-      throw AppException.fromPayload(
+      // 3. The function answers `{ error: { code, message, details } }` and the
+      //    mapper only passes a whitelisted, user-safe sentence through.
+      throw ErrorMapper.fromFunctionPayload(
         error.details,
         statusCode: error.status,
       );
+    } catch (error) {
+      // 4. An offline call and every other failure use the shared mapper too.
+      throw ErrorMapper.toAppException(error, scope: 'match-service');
     }
   }
 
@@ -355,10 +360,11 @@ class MatchService {
     return matches;
   }
 
-  /// Converts a Postgrest failure into the shared AppException.
+  /// Converts a Postgrest failure into a generic, user-safe AppException.
   AppException _fromPostgrest(PostgrestException error, String fallbackCode) =>
-      AppException(
-        code: error.code ?? fallbackCode,
-        message: error.message,
+      ErrorMapper.toAppException(
+        error,
+        scope: 'match-service',
+        fallbackCode: fallbackCode,
       );
 }

@@ -5,7 +5,7 @@ library;
 
 import 'package:material_ui/material_ui.dart';
 
-import '../../core/models/app_exception.dart';
+import '../../core/logic/error_mapper.dart';
 import '../../core/models/board_coordinate.dart';
 import '../../core/models/match_action.dart';
 import '../../core/models/match_model.dart';
@@ -538,11 +538,9 @@ class _MatchPageState extends State<MatchPage> {
       // 2. The service translates every failure into an AppException.
       await request(_api);
       return true;
-    } on AppException catch (error) {
-      _showMessage(error.message);
-      return false;
-    } catch (_) {
-      _showMessage('That did not reach the server. Please try again.');
+    } catch (error) {
+      // 3. The mapper turns any failure into one sentence the player can read.
+      _showMessage(ErrorMapper.message(error, scope: 'match'));
       return false;
     } finally {
       if (mounted) {

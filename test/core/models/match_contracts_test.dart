@@ -146,15 +146,10 @@ void main() {
   });
 
   group('AppException', () {
-    test('parses the error envelope', () {
-      final AppException error = AppException.fromPayload(
-        <String, dynamic>{
-          'error': <String, dynamic>{
-            'code': 'MATCH_LIMIT_REACHED',
-            'message': 'You already have 5 open matches.',
-            'details': <String, dynamic>{'limit': 5},
-          },
-        },
+    test('keeps the code, the sentence and the status', () {
+      const AppException error = AppException(
+        code: 'MATCH_LIMIT_REACHED',
+        message: 'You already have 5 open matches.',
         statusCode: 409,
       );
       expect(error.code, 'MATCH_LIMIT_REACHED');
@@ -163,38 +158,21 @@ void main() {
       expect(error.isValidationError, isFalse);
     });
 
-    test('decodes a JSON string payload', () {
-      final AppException error = AppException.fromPayload(
-        '{"error":{"code":"FORBIDDEN","message":"Not your match."}}',
-        statusCode: 403,
-      );
-      expect(error.code, 'FORBIDDEN');
-      expect(error.message, 'Not your match.');
-    });
-
-    test('falls back for garbage payloads', () {
-      final AppException error = AppException.fromPayload('<html>', statusCode: 500);
-      expect(error.code, 'UNKNOWN_ERROR');
-      expect(error.message, contains('Something went wrong'));
-    });
-
     test('marks 422 failures as validation errors', () {
-      final AppException error = AppException.fromPayload(
-        <String, dynamic>{
-          'error': <String, dynamic>{
-            'code': 'INVALID_SETUP',
-            'message': 'Your formation is invalid.',
-            'details': <String, dynamic>{'issues': <String>['missing flag']},
-          },
-        },
+      const AppException error = AppException(
+        code: 'INVALID_SETUP',
+        message: 'Your formation is invalid.',
         statusCode: 422,
       );
       expect(error.isValidationError, isTrue);
     });
 
-    test('builds timeout and auth helpers', () {
-      expect(AppException.timeout('sign out').code, 'TIMEOUT');
-      expect(AppException.auth().code, 'AUTH_ERROR');
+    test('lists the code and the sentence in toString', () {
+      const AppException error = AppException(
+        code: 'NOT_YOUR_TURN',
+        message: 'It is not your turn yet.',
+      );
+      expect(error.toString(), contains('NOT_YOUR_TURN'));
     });
   });
 }

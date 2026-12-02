@@ -3,11 +3,9 @@
 /// Used by AuthController (Milestone 5); never by widgets directly.
 library;
 
-import 'dart:async';
-
 import 'package:supabase_flutter/supabase_flutter.dart';
 
-import '../models/app_exception.dart';
+import '../logic/error_mapper.dart';
 
 /// Thin wrapper around the Supabase auth client.
 class AuthService {
@@ -39,14 +37,15 @@ class AuthService {
     // 1. Trim the email so keyboards that add spaces still work.
     final String cleanEmail = email.trim();
 
-    // 2. Delegate to Supabase Auth and translate every failure.
+    // 2. Delegate to Supabase Auth; every failure leaves through the mapper, so
+    //    a raw socket error or host name can never reach the player.
     try {
       return await _client.auth.signInWithPassword(
         email: cleanEmail,
         password: password,
       );
-    } on AuthException catch (error) {
-      throw AppException.auth(code: error.code, message: error.message);
+    } catch (error) {
+      throw ErrorMapper.toAppException(error, scope: 'auth-service');
     }
   }
 
@@ -67,8 +66,8 @@ class AuthService {
         password: password,
         data: <String, dynamic>{'username': cleanUsername},
       );
-    } on AuthException catch (error) {
-      throw AppException.auth(code: error.code, message: error.message);
+    } catch (error) {
+      throw ErrorMapper.toAppException(error, scope: 'auth-service');
     }
   }
 
@@ -77,11 +76,11 @@ class AuthService {
     // 1. Try the normal sign-out inside the five second budget.
     try {
       await _client.auth.signOut().timeout(signOutTimeout);
-    } on TimeoutException {
-      // 2. A slow network must not trap the player inside the app.
-      return;
-    } on AuthException catch (error) {
-      throw AppException.auth(code: error.code, message: error.message);
+    } catch (error) {
+      // 2. A slow or offline network must not trap the player and must never
+      //    raise an error on the sign-in screen: the stored session is dropped
+      //    locally anyway, so the failure only reaches the debug console.
+      ErrorMapper.log(error, scope: 'auth-service');
     }
   }
 }

@@ -6,13 +6,13 @@ library;
 
 import 'dart:async';
 
-import 'package:flutter/foundation.dart' show ChangeNotifier, debugPrint;
+import 'package:flutter/foundation.dart' show ChangeNotifier;
 import 'package:material_ui/material_ui.dart' show AppLifecycleListener;
 
+import '../core/logic/error_mapper.dart';
 import '../core/logic/lobby_group.dart';
 import '../core/logic/lobby_grouping.dart';
 import '../core/logic/turn_clock.dart';
-import '../core/models/app_exception.dart';
 import '../core/models/challenge_preview.dart';
 import '../core/models/match_model.dart';
 import '../core/models/match_status.dart';
@@ -225,17 +225,15 @@ class LobbyController extends ChangeNotifier {
           : await _api.fetchMyMatches(viewerId);
       applyMatches(matches);
       _errorMessage = null;
-    } on AppException catch (error) {
-      _errorMessage = error.message;
     } catch (error) {
-      debugPrint('[lobby] could not refresh the matches: $error');
-      _errorMessage = 'We could not load your matches. Try again in a moment.';
+      // 3. Any failure becomes one clean sentence the banner can show.
+      _errorMessage = ErrorMapper.message(error, scope: 'lobby');
     } finally {
       _isLoading = false;
       _notify();
     }
 
-    // 3. Resuming the app or coming back from a match also re-reads my own
+    // 4. Resuming the app or coming back from a match also re-reads my own
     //    counters, because a match may have finished while I was away.
     await refreshOwnProfile();
   }
@@ -252,7 +250,8 @@ class LobbyController extends ChangeNotifier {
       unawaited(_ensureProfiles());
       _notify();
     } catch (error) {
-      debugPrint('[lobby] could not load the public challenges: $error');
+      // 2. A failed public read only costs the sheet its list.
+      ErrorMapper.log(error, scope: 'lobby');
     }
   }
 
@@ -281,7 +280,8 @@ class LobbyController extends ChangeNotifier {
       _ownProfile = profile;
       _notify();
     } catch (error) {
-      debugPrint('[lobby] could not load my own profile: $error');
+      // 5. The counters on screen simply stay as they were.
+      ErrorMapper.log(error, scope: 'lobby');
     } finally {
       _isLoadingOwnProfile = false;
     }
@@ -423,8 +423,9 @@ class LobbyController extends ChangeNotifier {
 
   /// Keeps a stream failure readable instead of crashing the lobby.
   void _handleStreamError(Object error) {
-    debugPrint('[lobby] the matches stream failed: $error');
-    _errorMessage = 'Live updates stopped. Pull the app back to refresh.';
+    // 1. The mapper turns a dropped socket into the offline sentence, so the
+    //    banner never echoes a host name or a stack trace.
+    _errorMessage = ErrorMapper.message(error, scope: 'lobby');
     _notify();
   }
 
@@ -546,7 +547,8 @@ class LobbyController extends ChangeNotifier {
       _profiles = <String, Profile>{..._profiles, ...loaded};
       _notify();
     } catch (error) {
-      debugPrint('[lobby] could not load the opponent names: $error');
+      // 4. A missing name only costs the cache an entry.
+      ErrorMapper.log(error, scope: 'lobby');
     } finally {
       _isLoadingProfiles = false;
     }

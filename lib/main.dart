@@ -5,7 +5,7 @@ library;
 
 import 'package:firebase_core/firebase_core.dart';
 import 'package:firebase_messaging/firebase_messaging.dart';
-import 'package:flutter/foundation.dart' show debugPrint, kIsWeb;
+import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/services.dart' show DeviceOrientation, SystemChrome;
 import 'package:material_ui/material_ui.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -13,6 +13,7 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 
 import 'app.dart';
 import 'core/config/app_env.dart';
+import 'core/logic/error_mapper.dart';
 import 'core/services/push_service.dart';
 
 /// HANDLER: background push
@@ -23,7 +24,7 @@ import 'core/services/push_service.dart';
 /// `notification` block), so this handler only records the message id.
 @pragma('vm:entry-point')
 Future<void> salpakanBackgroundHandler(RemoteMessage message) async {
-  debugPrint('[push] background message ${message.messageId}');
+  ErrorMapper.log('[push] background message ${message.messageId}', scope: 'push');
 }
 
 /// Starts the Salpakan! app.
@@ -59,7 +60,7 @@ Future<void> main() async {
         // 6a. The handler must exist before the first background push arrives.
         FirebaseMessaging.onBackgroundMessage(salpakanBackgroundHandler);
       } catch (error) {
-        debugPrint('[push] background handler skipped: $error');
+        ErrorMapper.log(error, scope: 'push');
       }
 
       try {
@@ -67,7 +68,7 @@ Future<void> main() async {
         await Firebase.initializeApp();
       } catch (error) {
         // 6c. A clone without google-services.json still boots normally.
-        debugPrint('[push] Firebase is not configured: $error');
+        ErrorMapper.log(error, scope: 'boot');
       }
     }
 

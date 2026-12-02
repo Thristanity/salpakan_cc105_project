@@ -8,9 +8,9 @@ import 'dart:async';
 
 import 'package:material_ui/material_ui.dart';
 
+import '../../core/logic/error_mapper.dart';
 import '../../core/logic/formation_draft.dart';
 import '../../core/logic/formation_validator.dart';
-import '../../core/models/app_exception.dart';
 import '../../core/models/formation_placement.dart';
 import '../../core/models/formation_validation_result.dart';
 import '../../core/models/match_model.dart';
@@ -100,7 +100,7 @@ class _SetupPageState extends State<SetupPage> {
     // 2. One subscription watches the match for as long as we are here.
     _matchSub = _watchMatch().listen(
       _handleMatch,
-      onError: (Object error) => debugPrint('[setup] stream error: $error'),
+      onError: (Object error) => ErrorMapper.log(error, scope: 'setup'),
     );
   }
 
@@ -332,16 +332,11 @@ class _SetupPageState extends State<SetupPage> {
         _hasSubmitted = true;
         _isWaiting = true;
       });
-    } on AppException catch (error) {
+    } catch (error) {
+      // 4. Any failure becomes one clean sentence under the app bar.
+      final String message = ErrorMapper.message(error, scope: 'setup');
       if (mounted) {
-        setState(() => _error = error.message);
-      }
-    } catch (_) {
-      if (mounted) {
-        setState(
-          () =>
-              _error = 'We could not lock in your formation. Please try again.',
-        );
+        setState(() => _error = message);
       }
     } finally {
       if (mounted) {

@@ -8,9 +8,9 @@ import 'dart:async';
 
 import 'package:material_ui/material_ui.dart';
 
+import '../../core/logic/error_mapper.dart';
 import '../../core/logic/formation_draft.dart';
 import '../../core/logic/formation_validator.dart';
-import '../../core/models/app_exception.dart';
 import '../../core/models/formation_validation_result.dart';
 import '../../core/models/saved_formation.dart';
 import '../../core/models/starter_formation.dart';
@@ -201,10 +201,9 @@ class _PresetsPageState extends State<PresetsPage> {
         ];
       });
       _showMessage('Preset saved.');
-    } on AppException catch (error) {
-      _showMessage(error.message);
-    } catch (_) {
-      _showMessage('We could not save the preset. Please try again.');
+    } catch (error) {
+      // 4. The mapper keeps the message readable and free of SQL details.
+      _showMessage(ErrorMapper.message(error, scope: 'presets'));
     } finally {
       if (mounted) {
         setState(() => _isBusy = false);
@@ -291,10 +290,9 @@ class _PresetsPageState extends State<PresetsPage> {
         _draft.clear();
       });
       _showMessage('Preset deleted.');
-    } on AppException catch (error) {
-      _showMessage(error.message);
-    } catch (_) {
-      _showMessage('We could not delete the preset. Please try again.');
+    } catch (error) {
+      // 3. A failed delete reads the same way as a failed save.
+      _showMessage(ErrorMapper.message(error, scope: 'presets'));
     } finally {
       if (mounted) {
         setState(() => _isBusy = false);
@@ -313,10 +311,6 @@ class _PresetsPageState extends State<PresetsPage> {
   }
 
   /// Turns any failure into a sentence safe to show.
-  String _messageFor(Object error) {
-    if (error is AppException) {
-      return error.message;
-    }
-    return 'We could not load your presets. Please try again.';
-  }
+  String _messageFor(Object error) =>
+      ErrorMapper.message(error, scope: 'presets');
 }

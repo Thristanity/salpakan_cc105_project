@@ -10,6 +10,7 @@ import 'package:firebase_messaging/firebase_messaging.dart';
 import 'package:flutter/foundation.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
+import '../logic/error_mapper.dart';
 import '../models/push_event.dart';
 
 /// Registers the device token and exposes foreground/tap push events.
@@ -122,7 +123,7 @@ class PushService {
       _initialized = true;
     } catch (error) {
       // 8. A missing google-services.json must never crash the app.
-      debugPrint('[push] initialization skipped: $error');
+      ErrorMapper.log(error, scope: 'push');
     }
   }
 
@@ -141,7 +142,7 @@ class PushService {
           .update(<String, dynamic>{'fcm_token': token})
           .eq('id', userId);
     } catch (error) {
-      debugPrint('[push] could not store the token: $error');
+      ErrorMapper.log(error, scope: 'push');
     }
   }
 
@@ -187,7 +188,7 @@ class PushService {
     try {
       await FirebaseMessaging.instance.unregister();
     } catch (error) {
-      debugPrint('[push] could not delete the device token: $error');
+      ErrorMapper.log(error, scope: 'push');
     }
 
     // 3. Race the profile update against the hard two second budget.
@@ -212,7 +213,7 @@ class PushService {
           .update(<String, dynamic>{'fcm_token': null})
           .eq('id', userId);
     } catch (error) {
-      debugPrint('[push] could not clear the token: $error');
+      ErrorMapper.log(error, scope: 'push');
     }
   }
 

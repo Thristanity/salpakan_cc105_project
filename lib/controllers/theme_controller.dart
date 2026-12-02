@@ -3,9 +3,11 @@
 /// Used by app.dart (MaterialApp.themeMode) and HomePage (1-tap toggle).
 library;
 
-import 'package:flutter/foundation.dart' show ChangeNotifier, debugPrint;
+import 'package:flutter/foundation.dart' show ChangeNotifier;
 import 'package:material_ui/material_ui.dart' show ThemeMode;
 import 'package:shared_preferences/shared_preferences.dart';
+
+import '../core/logic/error_mapper.dart';
 
 /// Holds the theme mode and mirrors it into `shared_preferences`.
 class ThemeController extends ChangeNotifier {
@@ -43,7 +45,7 @@ class ThemeController extends ChangeNotifier {
     try {
       preferences = await _loadPreferences();
     } catch (error) {
-      debugPrint('[theme] could not read the stored mode: $error');
+      ErrorMapper.log(error, scope: 'theme');
     }
 
     // 3. A newer restore or a tap already decided, so keep the current mode.
@@ -75,7 +77,7 @@ class ThemeController extends ChangeNotifier {
       final SharedPreferences preferences = await _loadPreferences();
       await preferences.setString(storageKey, mode.name);
     } catch (error) {
-      debugPrint('[theme] could not save the mode: $error');
+      ErrorMapper.log(error, scope: 'theme');
     }
   }
 

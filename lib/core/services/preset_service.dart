@@ -5,6 +5,7 @@ library;
 
 import 'package:supabase_flutter/supabase_flutter.dart';
 
+import '../logic/error_mapper.dart';
 import '../models/app_exception.dart';
 import '../models/formation_placement.dart';
 import '../models/saved_formation.dart';
@@ -139,10 +140,11 @@ class PresetService {
     return payload;
   }
 
-  /// Converts a Postgrest failure into the shared AppException.
+  /// Converts a Postgrest failure into a generic, user-safe AppException.
   AppException _fromPostgrest(PostgrestException error, String fallbackCode) =>
-      AppException(
-        code: error.code ?? fallbackCode,
-        message: error.message,
+      ErrorMapper.toAppException(
+        error,
+        scope: 'preset-service',
+        fallbackCode: fallbackCode,
       );
 }

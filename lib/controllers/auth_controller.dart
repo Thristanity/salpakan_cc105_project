@@ -5,11 +5,11 @@ library;
 
 import 'dart:async';
 
-import 'package:flutter/foundation.dart' show ChangeNotifier, debugPrint;
+import 'package:flutter/foundation.dart' show ChangeNotifier;
 import 'package:supabase_flutter/supabase_flutter.dart'
     show AuthResponse, AuthState, User;
 
-import '../core/models/app_exception.dart';
+import '../core/logic/error_mapper.dart';
 import '../core/services/auth_service.dart';
 import '../core/services/push_service.dart';
 
@@ -40,8 +40,7 @@ class AuthController extends ChangeNotifier {
   final Future<void> Function()? signOutHandler;
 
   /// Message shown when an unexpected failure reaches the UI.
-  static const String fallbackMessage =
-      'Something went wrong. Please try again.';
+  static const String fallbackMessage = ErrorMapper.genericMessage;
 
   final AuthService? _injectedAuth;
   final PushService? _injectedPush;
@@ -103,7 +102,7 @@ class AuthController extends ChangeNotifier {
       });
     } catch (error) {
       // 3. A broken session must not trap the player on the splash screen.
-      debugPrint('[auth] session restore skipped: $error');
+      ErrorMapper.log(error, scope: 'auth');
       _applyUser(null);
     } finally {
       _isRestoring = false;
@@ -138,12 +137,9 @@ class AuthController extends ChangeNotifier {
       );
       _applyUser(response.user);
       return response.user != null;
-    } on AppException catch (error) {
-      _errorMessage = error.message;
-      return false;
     } catch (error) {
-      debugPrint('[auth] sign in failed: $error');
-      _errorMessage = fallbackMessage;
+      // 4. Every failure becomes one clean sentence the form can display.
+      _errorMessage = ErrorMapper.message(error, scope: 'auth');
       return false;
     } finally {
       _isBusy = false;
@@ -185,12 +181,9 @@ class AuthController extends ChangeNotifier {
       );
       _applyUser(response.user);
       return response.user != null;
-    } on AppException catch (error) {
-      _errorMessage = error.message;
-      return false;
     } catch (error) {
-      debugPrint('[auth] sign up failed: $error');
-      _errorMessage = fallbackMessage;
+      // 4. Sign-up failures use the same mapper as sign-in.
+      _errorMessage = ErrorMapper.message(error, scope: 'auth');
       return false;
     } finally {
       _isBusy = false;
@@ -218,18 +211,18 @@ class AuthController extends ChangeNotifier {
         try {
           await _push.clearToken();
         } catch (error) {
-          debugPrint('[auth] could not clear the push token: $error');
+          ErrorMapper.log(error, scope: 'auth');
         }
         await _auth.signOut();
       }
-    } on AppException catch (error) {
-      _errorMessage = error.message;
     } catch (error) {
-      debugPrint('[auth] sign out failed: $error');
-      _errorMessage = 'We could not sign you out. Please try again.';
+      // 4. Being offline during a sign-out is not the player's problem: the
+      //    local session is dropped below, so AuthPage never shows an error.
+      ErrorMapper.log(error, scope: 'auth');
     } finally {
-      // 4. The local session is gone either way, so the shell shows the form.
+      // 5. The local session is gone either way, so the shell shows the form.
       _applyUser(null);
+      _errorMessage = null;
       _isBusy = false;
       _notify();
     }
